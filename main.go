@@ -273,9 +273,15 @@ type word struct {
 	sentenceBreak bool // true if a sentence ends after this word
 }
 
-// closeQuote returns true if r is a closing quotation mark.
-func closeQuote(r rune) bool {
-	return r == '"' || r == '\'' || r == '\u201D' || r == '\u2019'
+// openDelim returns true if r is an opening quotation mark or parenthesis.
+func openDelim(r rune) bool {
+	return r == '"' || r == '\'' || r == '\u201C' || r == '\u2018' || r == '('
+}
+
+// closeDelim returns true if r is a closing quotation mark or parenthesis that
+// may follow a sentence-ending character.
+func closeDelim(r rune) bool {
+	return r == '"' || r == '\'' || r == '\u201D' || r == '\u2019' || r == ')'
 }
 
 // sentenceEndChar returns true if r ends a sentence (.?!).
@@ -288,11 +294,12 @@ func wordEndsSentence(w string) bool {
 	if len(w) == 0 {
 		return false
 	}
-	// Strip trailing close quotes to inspect the sentence-end char.
+	// Strip trailing closing quotes and parentheses to inspect the
+	// sentence-end character.
 	base := w
 	for len(base) > 0 {
 		r, size := lastRune(base)
-		if closeQuote(r) {
+		if closeDelim(r) {
 			base = base[:len(base)-size]
 		} else {
 			break
@@ -305,8 +312,18 @@ func wordEndsSentence(w string) bool {
 	if !sentenceEndChar(r) {
 		return false
 	}
-	// Check abbreviations (case-sensitive for abbreviations).
-	if abbreviations[base] || abbreviations[w] {
+	// Check abbreviations (case-sensitive), ignoring any leading opening
+	// quotes or parentheses (e.g., "(approx.)" or "(e.g.").
+	abbrev := base
+	for len(abbrev) > 0 {
+		r, size := utf8.DecodeRuneInString(abbrev)
+		if openDelim(r) {
+			abbrev = abbrev[size:]
+		} else {
+			break
+		}
+	}
+	if abbreviations[abbrev] {
 		return false
 	}
 	return true

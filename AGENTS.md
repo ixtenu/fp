@@ -44,9 +44,10 @@ The entire program is a single file, `main.go`.  Processing flows in one pass:
 
 ### Sentence spacing
 
-`wordEndsSentence` strips trailing closing quotes, checks for `.?!`, then
-consults the `abbreviations` map.  Closing quotes recognised: `"`, `'`, `"`
-(U+201D), `'` (U+2019).
+`wordEndsSentence` strips trailing closing quotes and parentheses, checks for
+`.?!`, then consults the `abbreviations` map (ignoring any leading opening
+quotes or parentheses).  Closing characters recognized: `"`, `'`, `”` (U+201D),
+`’` (U+2019), and `)`.
 
 ### Wrapping
 
