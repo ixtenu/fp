@@ -71,3 +71,25 @@ an optional `.flags` file (command-line arguments).  `tests/run.sh` runs them
 all.  To add a test: write the `.in` and `.flags` files, run `./fp $(cat
 tests/<name>.flags) < tests/<name>.in > tests/<name>.out`, verify the output
 looks correct, then commit both files.
+
+## Prose and comments
+
+Follow these conventions in documentation and code comments:
+
+- Use American spellings (e.g., `color`, `behavior`, `canceled`).
+- Use the serial (Oxford) comma.
+- Put two spaces between sentences.
+- Wrap lines greedily at 80 columns, counting a tab stop every 8 columns.
+  Exceptions: you may wrap early to keep an inline command intact on one line,
+  and you do not need to wrap end-of-line comments that follow code, compiler
+  directives, or formatted tables and code blocks.
+
+## Commit messages
+
+- Follow the 50/72 rule: keep the title line within a 50-column soft limit,
+  separate it from the body with a blank line, and wrap the body at 72 columns.
+  The 72-column limit applies only to prose; code and program output may use
+  longer lines.
+- Coding agents should add a `Co-Authored-By:` trailer to commit messages they
+  author, using the model's own name and email address (e.g.,
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
