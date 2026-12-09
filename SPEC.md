@@ -9,7 +9,7 @@
 fp [-wN] [-sN] [-tN] [-a]
 Reads from stdin and writes to standard out.
 -wN Set maximum line width to N columns (default 80).
--sN Set spaces after sentence end (default 2).
+-sN Set spaces after sentence end (default 2; 0 to autodetect).
 -tN Set tab stop interval to N columns (default 8).
 -a Wrap lines aesthetically rather than greedily.
 ```
@@ -32,7 +32,7 @@ Supported keys:
 | Key | Type | Description |
 |-----|------|-------------|
 | `line_width` | integer | Maximum line width in columns |
-| `sentence_spaces` | integer | Spaces inserted after a sentence-ending character |
+| `sentence_spaces` | integer | Spaces inserted after a sentence-ending character (`0` to autodetect) |
 | `tab_stop` | integer | Tab stop interval in columns |
 | `aesthetic_wrap` | boolean (`true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`) | Enable aesthetic (Knuth–Plass) wrapping |
 
@@ -92,6 +92,23 @@ are ignored; these include:
 
 `Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Prof.`, `St.`, `vs.`, `approx.`, `fig.`,
 `vol.`, `e.g.`, `i.e.`, `viz.`
+
+### Autodetection
+
+Setting sentence spacing to `0` (`-s0`, `FP_SENTENCE_SPACES=0`, or
+`sentence_spaces = 0`) enables autodetection from the input.  Across all
+reflowable prose in the input (excluding comment prefixes, list tokens, and
+pass-through lines), whenever a sentence-ending word is followed on the same
+line by one or more ASCII spaces and another word, the number of spaces is
+tallied.  Sentence endings followed by a newline (including those with trailing
+spaces) or by non-space whitespace (such as tabs) are ignored.
+
+The most frequent space count across the input is used for the entire output.
+If sentence spacing cannot be autodetected (for example, because every sentence
+ends at a newline), or if there is a tie for the most frequent count, `fp` falls
+back to the highest-precedence nonzero value configured (from command-line
+flags, environment variables, `.fp.ini`, `fp.ini`, or the built-in default of
+2).
 
 ## "Aesthetic" wrap mode
 

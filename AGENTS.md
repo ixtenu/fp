@@ -7,6 +7,7 @@ this repository.
 
 ```sh
 go build -o fp .          # build
+go test ./...             # run unit tests
 bash tests/run.sh         # run all tests
 bash tests/run.sh <name>  # run a single test (e.g. bash tests/run.sh list-nested)
 ```
@@ -15,19 +16,22 @@ There is no linter configured; `go vet ./...` is sufficient for static checks.
 
 ## Architecture
 
-The entire program is a single file, `main.go`.  Processing flows in one pass:
+The entire program is a single file, `main.go`.  Processing parses all chunks
+into `outputItem` values first (so `-s0` can autodetect sentence spacing across
+the whole input), then renders paragraphs:
 
 1. **`main`** reads raw stdin, detects the newline style (LF vs CRLF),
-   normalises to LF, then calls `process`.
+   normalizes to LF, then calls `process`.
 2. **`process`** splits lines into blank runs (passed through) and non-blank
-   paragraph chunks.  Within a prefixed block it also recognises bare-prefix
-   lines (e.g.  `//`) as paragraph separators.
+   paragraph chunks.  Within a prefixed block it also recognizes bare-prefix
+   lines (e.g., `//`) as paragraph separators.  After parsing all chunks into
+   `outputItem`s, it resolves autodetected sentence spacing (when `-s0` is
+   active) and renders each paragraph via `renderParagraph`.
 3. **`processChunk`** detects indentation, then a prefix token (via
    `detectPrefix`), then a list token (via `detectListToken`), and dispatches to
    `processTextChunk` or `processListChunk`.
 4. **`processTextChunk`** collects words across all lines in the chunk, passes
-   through any line that lacks the expected prefix, then calls
-   `renderParagraph`.
+   through any line that lacks the expected prefix, and emits paragraph items.
 5. **`processListChunk`** iterates over lines, collecting each list item's
    words.  When it finds a line indented more deeply that starts with a list
    token, it recurses for nested lists.
@@ -38,9 +42,12 @@ The entire program is a single file, `main.go`.  Processing flows in one pass:
 
 - **`word`** — a single whitespace-delimited token with its column width (via
   `go-runewidth`) and a `sentenceBreak` flag.
-- **`config`** — width, sentence spaces, aesthetic flag; populated from (in this
-  priority) hard-coded defaults, user INI, project INI, env vars, command-line
-  flags.
+- **`config`** — width, sentence spaces, sentence-space fallback (the
+  highest-precedence nonzero setting for `-s0` fallback and tie-breaking), tab
+  stop, and aesthetic flag; populated from (in this priority) hard-coded
+  defaults, user INI, project INI, env vars, and command-line flags.
+- **`outputItem`** — either a literal pass-through/blank line or a parsed
+  paragraph (`words`, `firstPrefix`, `contPrefix`) ready for rendering.
 
 ### Sentence spacing
 
@@ -48,6 +55,11 @@ The entire program is a single file, `main.go`.  Processing flows in one pass:
 `.?!`, then consults the `abbreviations` map (ignoring any leading opening
 quotes or parentheses).  Closing characters recognized: `"`, `'`, `”` (U+201D),
 `’` (U+2019), and `)`.
+
+When `sentenceSpaces == 0`, `extractWords` calls `countSentenceSpaces` on each
+parsed prose line to tally inline ASCII space counts after sentence-ending
+words, and `resolveSentenceSpaces` picks the most frequent count (falling back
+to `sentenceSpacesFallback` when no counts are found or on a tie).
 
 ### Wrapping
 

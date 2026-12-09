@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
@@ -19,10 +20,38 @@ import (
 // ---- configuration ----------------------------------------------------------
 
 type config struct {
-	maxWidth       int
-	sentenceSpaces int
-	tabStop        int
-	aesthetic      bool
+	maxWidth               int
+	sentenceSpaces         int
+	sentenceSpacesFallback int
+	tabStop                int
+	aesthetic              bool
+}
+
+func (c *config) setSentenceSpaces(n int) {
+	c.sentenceSpaces = n
+	if n > 0 {
+		c.sentenceSpacesFallback = n
+	}
+}
+
+type sentenceSpacesFlag struct {
+	cfg *config
+}
+
+func (f sentenceSpacesFlag) String() string {
+	if f.cfg == nil {
+		return ""
+	}
+	return strconv.Itoa(f.cfg.sentenceSpaces)
+}
+
+func (f sentenceSpacesFlag) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return err
+	}
+	f.cfg.setSentenceSpaces(n)
+	return nil
 }
 
 var abbreviations = map[string]bool{
@@ -37,13 +66,14 @@ var prefixTokens = []string{"///", "//", "--", "##", "rem", ">", "#", "%", "!", 
 
 var numberedRe = regexp.MustCompile(`^[0-9]+\. `)
 
-func parseConfig() config {
+func parseConfig(args []string) config {
 	// 1. Hard-coded defaults.
 	cfg := config{
-		maxWidth:       80,
-		sentenceSpaces: 2,
-		tabStop:        8,
-		aesthetic:      false,
+		maxWidth:               80,
+		sentenceSpaces:         2,
+		sentenceSpacesFallback: 2,
+		tabStop:                8,
+		aesthetic:              false,
 	}
 
 	// 2. INI file (~/.config/fp/fp.ini).
@@ -60,7 +90,7 @@ func parseConfig() config {
 	}
 	if v := os.Getenv("FP_SENTENCE_SPACES"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
-			cfg.sentenceSpaces = n
+			cfg.setSentenceSpaces(n)
 		}
 	}
 	if v := os.Getenv("FP_TAB_STOP"); v != "" {
@@ -78,12 +108,11 @@ func parseConfig() config {
 	}
 
 	// 5. Command-line flags.
-	// Pre-process args: expand -wN and -sN into -w=N and -s=N so that the
-	// standard flag package can parse them.
-	args := os.Args[1:]
+	// Pre-process args: expand -wN, -sN, and -tN into -w=N, -s=N, and -t=N
+	// so that the standard flag package can parse them.
 	expanded := make([]string, 0, len(args))
 	for _, a := range args {
-		if len(a) > 2 && a[0] == '-' && (a[1] == 'w' || a[1] == 's' || a[1] == 't') {
+		if len(a) > 2 && a[0] == '-' && (a[1] == 'w' || a[1] == 's' || a[1] == 't') && a[2] != '=' {
 			expanded = append(expanded, "-"+string(a[1])+"="+a[2:])
 		} else {
 			expanded = append(expanded, a)
@@ -91,12 +120,11 @@ func parseConfig() config {
 	}
 	fs := flag.NewFlagSet("fp", flag.ExitOnError)
 	w := fs.Int("w", cfg.maxWidth, "max line width")
-	s := fs.Int("s", cfg.sentenceSpaces, "spaces after sentence end")
+	fs.Var(sentenceSpacesFlag{cfg: &cfg}, "s", "spaces after sentence end (0 to autodetect)")
 	t := fs.Int("t", cfg.tabStop, "tab stop interval")
 	a := fs.Bool("a", cfg.aesthetic, "aesthetic wrap (use -a=false to disable)")
 	fs.Parse(expanded) //nolint:errcheck // ExitOnError handles it
 	cfg.maxWidth = *w
-	cfg.sentenceSpaces = *s
 	cfg.tabStop = *t
 	cfg.aesthetic = *a
 	return cfg
@@ -172,7 +200,7 @@ func parseIniFile(path string, cfg *config) {
 			if err != nil {
 				return
 			}
-			tmp.sentenceSpaces = n
+			tmp.setSentenceSpaces(n)
 		case "tab_stop":
 			n, err := strconv.Atoi(val)
 			if err != nil {
@@ -334,15 +362,89 @@ func lastRune(s string) (rune, int) {
 	return r, size
 }
 
+// countSentenceSpaces scans a line of prose text and tallies the number of
+// ASCII spaces following each sentence-ending word that is followed by another
+// word on the same line.
+func countSentenceSpaces(text string, counts map[int]int) {
+	i := 0
+	n := len(text)
+	// Skip leading whitespace.
+	for i < n {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		i += size
+	}
+	for i < n {
+		// Read one non-whitespace token.
+		wStart := i
+		for i < n {
+			r, size := utf8.DecodeRuneInString(text[i:])
+			if unicode.IsSpace(r) {
+				break
+			}
+			i += size
+		}
+		w := text[wStart:i]
+
+		// Read the following whitespace run.
+		wsStart := i
+		onlySpaces := true
+		for i < n {
+			r, size := utf8.DecodeRuneInString(text[i:])
+			if !unicode.IsSpace(r) {
+				break
+			}
+			if r != ' ' {
+				onlySpaces = false
+			}
+			i += size
+		}
+		// Only count gaps followed by another word on the same line
+		// that consist solely of ASCII spaces.
+		if i < n && onlySpaces && wordEndsSentence(w) {
+			counts[i-wsStart]++
+		}
+	}
+}
+
+// resolveSentenceSpaces chooses the most frequent sentence spacing count from
+// counts.  If counts is empty or there is a tie for the highest frequency, it
+// returns fallback.
+func resolveSentenceSpaces(counts map[int]int, fallback int) int {
+	bestSpaces := fallback
+	bestCount := 0
+	tied := false
+	for spaces, count := range counts {
+		if count > bestCount {
+			bestSpaces = spaces
+			bestCount = count
+			tied = false
+		} else if count == bestCount {
+			tied = true
+		}
+	}
+	if bestCount == 0 || tied {
+		return fallback
+	}
+	return bestSpaces
+}
+
 // extractWords splits text into words, preserving sentence-break information.
-func extractWords(text string, cfg config) []word {
+// If counts is non-nil, it also tallies inter-sentence space counts on this
+// line for sentence spacing autodetection.
+func extractWords(text string, tabStop int, counts map[int]int) []word {
+	if counts != nil {
+		countSentenceSpaces(text, counts)
+	}
 	raw := strings.Fields(text)
 	words := make([]word, len(raw))
 	for i, w := range raw {
 		words[i] = word{
 			text:          w,
-			width:         colWidth(w, cfg.tabStop),
-			sentenceBreak: cfg.sentenceSpaces > 1 && wordEndsSentence(w),
+			width:         colWidth(w, tabStop),
+			sentenceBreak: wordEndsSentence(w),
 		}
 	}
 	return words
@@ -350,7 +452,7 @@ func extractWords(text string, cfg config) []word {
 
 // spaceAfter returns the number of spaces to insert after words[i].
 func spaceAfter(words []word, i, sentenceSpaces int) int {
-	if words[i].sentenceBreak {
+	if words[i].sentenceBreak && sentenceSpaces > 1 {
 		return sentenceSpaces
 	}
 	return 1
@@ -509,9 +611,19 @@ func renderParagraph(words []word, firstPrefix, contPrefix string, cfg config) [
 
 // ---- chunk processing -------------------------------------------------------
 
+// outputItem represents either a literal line passed through unchanged or a
+// parsed paragraph ready to be reflowed once sentence spacing is finalized.
+type outputItem struct {
+	literal     bool
+	line        string
+	words       []word
+	firstPrefix string
+	contPrefix  string
+}
+
 // A chunk is a contiguous run of non-blank lines (a paragraph).
-// processChunk reflowes a chunk and returns output lines.
-func processChunk(lines []string, cfg config) []string {
+// processChunk parses a chunk into output items.
+func processChunk(lines []string, cfg config, counts map[int]int) []outputItem {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -529,14 +641,14 @@ func processChunk(lines []string, cfg config) []string {
 	listTok, _ := detectListToken(afterPrefix[len(afterPrefixIndent):])
 
 	if listTok != "" {
-		return processListChunk(lines, fullPrefix, "", cfg)
+		return processListChunk(lines, fullPrefix, "", cfg, counts)
 	}
-	return processTextChunk(lines, fullPrefix, "", cfg)
+	return processTextChunk(lines, fullPrefix, "", cfg, counts)
 }
 
-// processTextChunk reflows a simple (non-list) paragraph.
-func processTextChunk(lines []string, prefix, indent string, cfg config) []string {
-	var out []string
+// processTextChunk parses a simple (non-list) paragraph into output items.
+func processTextChunk(lines []string, prefix, indent string, cfg config, counts map[int]int) []outputItem {
+	var out []outputItem
 	var words []word
 
 	for _, line := range lines {
@@ -544,10 +656,14 @@ func processTextChunk(lines []string, prefix, indent string, cfg config) []strin
 		if !ok {
 			// Pass through: flush pending words first.
 			if len(words) > 0 {
-				out = append(out, renderParagraph(words, prefix+indent, prefix+indent, cfg)...)
+				out = append(out, outputItem{
+					words:       words,
+					firstPrefix: prefix + indent,
+					contPrefix:  prefix + indent,
+				})
 				words = nil
 			}
-			out = append(out, strings.TrimRight(line, " \t"))
+			out = append(out, outputItem{literal: true, line: strings.TrimRight(line, " \t")})
 			continue
 		}
 		// A line that is blank after stripping prefix ends the paragraph
@@ -557,19 +673,23 @@ func processTextChunk(lines []string, prefix, indent string, cfg config) []strin
 		}
 		// Strip per-line indentation (we always use first-line indent).
 		text := strings.TrimLeft(stripped, " \t")
-		words = append(words, extractWords(text, cfg)...)
+		words = append(words, extractWords(text, cfg.tabStop, counts)...)
 	}
 
 	if len(words) > 0 {
-		out = append(out, renderParagraph(words, prefix+indent, prefix+indent, cfg)...)
+		out = append(out, outputItem{
+			words:       words,
+			firstPrefix: prefix + indent,
+			contPrefix:  prefix + indent,
+		})
 	}
 	return out
 }
 
-// processListChunk parses and reflows a list paragraph.
-// It handles nesting: a list token that is indented more than the outer list
-// starts a nested list.
-func processListChunk(lines []string, prefix, baseIndent string, cfg config) []string {
+// processListChunk parses a list paragraph into output items.  It handles
+// nesting: a list token that is indented more than the outer list starts a
+// nested list.
+func processListChunk(lines []string, prefix, baseIndent string, cfg config, counts map[int]int) []outputItem {
 	// Strip prefix from all lines, passing through any that lack it.
 	type parsedLine struct {
 		raw      string
@@ -586,18 +706,18 @@ func processListChunk(lines []string, prefix, baseIndent string, cfg config) []s
 		}
 	}
 
-	var out []string
+	var out []outputItem
 	i := 0
 	for i < len(parsed) {
 		pl := parsed[i]
 		if pl.passThru {
-			out = append(out, strings.TrimRight(pl.raw, " \t"))
+			out = append(out, outputItem{literal: true, line: strings.TrimRight(pl.raw, " \t")})
 			i++
 			continue
 		}
 		// Blank stripped line: pass through as bare prefix.
 		if strings.TrimSpace(pl.stripped) == "" {
-			out = append(out, strings.TrimRight(prefix+pl.stripped, " \t"))
+			out = append(out, outputItem{literal: true, line: strings.TrimRight(prefix+pl.stripped, " \t")})
 			i++
 			continue
 		}
@@ -608,7 +728,7 @@ func processListChunk(lines []string, prefix, baseIndent string, cfg config) []s
 			// Not a list line (shouldn't happen in first iteration, may happen
 			// in continuation). Treat as plain text under baseIndent.
 			var words []word
-			words = append(words, extractWords(afterInd, cfg)...)
+			words = append(words, extractWords(afterInd, cfg.tabStop, counts)...)
 			i++
 			for i < len(parsed) && !parsed[i].passThru {
 				next := parsed[i].stripped
@@ -618,18 +738,18 @@ func processListChunk(lines []string, prefix, baseIndent string, cfg config) []s
 				if nextTok != "" {
 					break
 				}
-				words = append(words, extractWords(strings.TrimSpace(next), cfg)...)
+				words = append(words, extractWords(strings.TrimSpace(next), cfg.tabStop, counts)...)
 				i++
 			}
 			fp := prefix + lineIndent
-			out = append(out, renderParagraph(words, fp, fp, cfg)...)
+			out = append(out, outputItem{words: words, firstPrefix: fp, contPrefix: fp})
 			continue
 		}
 
 		// We have a list token. Collect this item's lines.
 		itemIndent := lineIndent // indentation before the token
 		var itemWords []word
-		itemWords = append(itemWords, extractWords(firstText, cfg)...)
+		itemWords = append(itemWords, extractWords(firstText, cfg.tabStop, counts)...)
 		i++
 
 		// contIndent: spaces to align continuation with text after token.
@@ -674,14 +794,18 @@ func processListChunk(lines []string, prefix, baseIndent string, cfg config) []s
 			}
 			// Continuation: strip indentation to itemIndent+contPad level.
 			text := strings.TrimLeft(next, " \t")
-			itemWords = append(itemWords, extractWords(text, cfg)...)
+			itemWords = append(itemWords, extractWords(text, cfg.tabStop, counts)...)
 			i++
 		}
 
-		// Render this item.
+		// Emit this item.
 		firstPrefix := prefix + itemIndent + tok
 		contPrefix := prefix + itemIndent + contPad
-		out = append(out, renderParagraph(itemWords, firstPrefix, contPrefix, cfg)...)
+		out = append(out, outputItem{
+			words:       itemWords,
+			firstPrefix: firstPrefix,
+			contPrefix:  contPrefix,
+		})
 
 		// Recursively handle nested list lines.
 		if len(nestedLines) > 0 {
@@ -690,7 +814,7 @@ func processListChunk(lines []string, prefix, baseIndent string, cfg config) []s
 			for _, nl := range nestedLines {
 				nestedFull = append(nestedFull, prefix+nl)
 			}
-			out = append(out, processListChunk(nestedFull, prefix, baseIndent, cfg)...)
+			out = append(out, processListChunk(nestedFull, prefix, baseIndent, cfg, counts)...)
 		}
 	}
 	return out
@@ -709,13 +833,17 @@ func leadingWS(s string) string {
 // ---- top-level processing ---------------------------------------------------
 
 func process(lines []string, cfg config) []string {
-	var out []string
+	var counts map[int]int
+	if cfg.sentenceSpaces == 0 {
+		counts = make(map[int]int)
+	}
 
+	var items []outputItem
 	i := 0
 	for i < len(lines) {
 		// Blank line: pass through.
 		if strings.TrimSpace(lines[i]) == "" {
-			out = append(out, "")
+			items = append(items, outputItem{literal: true, line: ""})
 			i++
 			continue
 		}
@@ -745,16 +873,33 @@ func process(lines []string, cfg config) []string {
 		}
 
 		chunk := lines[i:j]
-		out = append(out, processChunk(chunk, cfg)...)
+		items = append(items, processChunk(chunk, cfg, counts)...)
 		i = j
 
 		// If we stopped at a bare-prefix line, emit it and advance.
 		if i < len(lines) && prefix != "" && strings.TrimSpace(lines[i]) != "" {
 			stripped, ok := stripPrefix(lines[i], prefix)
 			if ok && strings.TrimSpace(stripped) == "" {
-				out = append(out, strings.TrimRight(lines[i], " \t"))
+				items = append(items, outputItem{literal: true, line: strings.TrimRight(lines[i], " \t")})
 				i++
 			}
+		}
+	}
+
+	if cfg.sentenceSpaces == 0 {
+		fallback := cfg.sentenceSpacesFallback
+		if fallback <= 0 {
+			fallback = 2
+		}
+		cfg.sentenceSpaces = resolveSentenceSpaces(counts, fallback)
+	}
+
+	var out []string
+	for _, item := range items {
+		if item.literal {
+			out = append(out, item.line)
+		} else {
+			out = append(out, renderParagraph(item.words, item.firstPrefix, item.contPrefix, cfg)...)
 		}
 	}
 	return out
@@ -763,7 +908,7 @@ func process(lines []string, cfg config) []string {
 // ---- main -------------------------------------------------------------------
 
 func main() {
-	cfg := parseConfig()
+	cfg := parseConfig(os.Args[1:])
 
 	raw, err := io.ReadAll(os.Stdin)
 	if err != nil {

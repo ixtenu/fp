@@ -32,7 +32,7 @@ command-line flags, environment variables, `.fp.ini` (project config),
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-wN` | 80 | Maximum line width in columns |
-| `-sN` | 2 | Spaces inserted after a sentence-ending character |
+| `-sN` | 2 | Spaces inserted after a sentence-ending character (`0` to autodetect) |
 | `-tN` | 8 | Tab stop interval in columns |
 | `-a` | off | Aesthetic (Knuth–Plass) wrapping instead of greedy |
 
@@ -70,6 +70,12 @@ Reflow with single sentence spacing and aesthetic wrapping:
 
 ```sh
 fp -s1 -a < input.txt
+```
+
+Reflow while autodetecting sentence spacing from the input:
+
+```sh
+fp -s0 < input.txt
 ```
 
 ## Text editor integration

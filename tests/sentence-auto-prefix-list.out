@@ -1,0 +1,13 @@
+! First sentence in comment.  Second sentence here.  Third
+! line ends at EOL.  Fourth line also ends at EOL.  Fifth
+! line also ends at EOL.
+non_comment_passthrough. Foo. Bar. Baz.
+
+1. First item.  Second sentence in first item.
+2. Second item ends at EOL.
+3. Third item ends at EOL.
+   1. Nested item ends at EOL.
+   2. Another nested item.
+
+#. Auto-numbered item one.
+#. Auto-numbered item two.
