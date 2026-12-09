@@ -55,10 +55,24 @@ func (f sentenceSpacesFlag) Set(s string) error {
 }
 
 var abbreviations = map[string]bool{
-	"Mr.": true, "Ms.": true, "Mrs.": true, "Dr.": true,
-	"Prof.": true, "St.": true, "vs.": true, "approx.": true,
+	// Honorifics, civic, and military titles.
+	"Mr.": true, "Ms.": true, "Mrs.": true, "Dr.": true, "Prof.": true,
+	"Rev.": true, "Sen.": true, "Rep.": true, "Gov.": true, "Pres.": true,
+	"Hon.": true, "Gen.": true, "Col.": true, "Lt.": true, "Sgt.": true,
+	"Capt.": true, "Maj.": true, "Adm.": true, "Cmdr.": true,
+	// Geographic prefixes.
+	"St.": true, "Mt.": true, "Ft.": true,
+	// Scholarly and discourse abbreviations.
+	"vs.": true, "Vs.": true, "approx.": true, "Approx.": true,
+	"e.g.": true, "E.g.": true, "i.e.": true, "I.e.": true,
+	"viz.": true, "Viz.": true, "cf.": true, "Cf.": true,
+	"ca.": true, "esp.": true, "incl.": true, "excl.": true,
+	// Document and technical references.
 	"fig.": true, "Fig.": true, "vol.": true, "Vol.": true,
-	"e.g.": true, "i.e.": true, "viz.": true,
+	"pp.": true, "Ch.": true, "chap.": true, "Chap.": true,
+	"Sec.": true, "sect.": true, "Sect.": true,
+	"eq.": true, "Eq.": true, "para.": true, "Para.": true,
+	"est.": true, "Est.": true, "ver.": true, "Ver.": true,
 }
 
 // prefixTokens in longest-first order so longest match wins.

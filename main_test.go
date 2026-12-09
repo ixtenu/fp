@@ -325,3 +325,32 @@ func TestProcessAutodetectWithConfigFallbacks(t *testing.T) {
 		}
 	})
 }
+
+func TestWordEndsSentenceAbbreviations(t *testing.T) {
+	nonBreaking := []string{
+		"Mr.", "Dr.", "Rev.", "Sen.", "Rep.", "Gov.", "Pres.", "Hon.",
+		"Gen.", "Col.", "Lt.", "Sgt.", "Capt.", "Maj.", "Adm.", "Cmdr.",
+		"St.", "Mt.", "Ft.",
+		"vs.", "Vs.", "approx.", "Approx.", "e.g.", "E.g.", "i.e.", "I.e.",
+		"viz.", "Viz.", "cf.", "Cf.", "ca.", "esp.", "incl.", "excl.",
+		"fig.", "Fig.", "vol.", "Vol.", "pp.", "Ch.", "chap.", "Chap.",
+		"Sec.", "sect.", "Sect.", "eq.", "Eq.", "para.", "Para.",
+		"est.", "Est.", "ver.", "Ver.",
+		"(cf.", "(E.g.", `(est.)`,
+	}
+	for _, w := range nonBreaking {
+		if wordEndsSentence(w) {
+			t.Errorf("wordEndsSentence(%q) = true, want false", w)
+		}
+	}
+
+	breaking := []string{
+		"rev.", "rep.", "ft.", "sec.", "ch.",
+		"No.", "no.", "etc.", "Jr.", "p.", "v.", "Oct.", "al.",
+	}
+	for _, w := range breaking {
+		if !wordEndsSentence(w) {
+			t.Errorf("wordEndsSentence(%q) = false, want true", w)
+		}
+	}
+}

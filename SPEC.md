@@ -86,12 +86,9 @@ closing quotation marks or closing parentheses, the spacing is added after those
 closing characters.  Closing quotation marks for this purpose include ASCII `"`
 and `'` and the Unicode closing curly quotes `”` (U+201D) and `’` (U+2019).
 
-As an exception, several English-language abbreviations which almost never occur
+As an exception, common English-language abbreviations which almost never occur
 at the end of a sentence are detected and the sentence-end characters in them
-are ignored; these include:
-
-`Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Prof.`, `St.`, `vs.`, `approx.`, `fig.`,
-`vol.`, `e.g.`, `i.e.`, `viz.`
+are ignored (such as `Mr.`, `Dr.`, `e.g.`, `cf.`, `fig.`, and `Mt.`).
 
 ### Autodetection
 
