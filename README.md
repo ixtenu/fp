@@ -89,7 +89,7 @@ editors.  Select some text and run the indicated command (`C`=Ctrl, `M`=Alt):
 
 | Editor | Command
 | ------ | -------
-| [Acme](https://github.com/9fans/plan9port) | `¦fp` |
+| [Acme](https://github.com/9fans/plan9port), [sam](https://github.com/japanoise/sam), [Gamgee](https://github.com/ixtenu/gamgee) | `¦fp` |
 | [dte](https://craigbarnes.gitlab.io/dte/) | `M-x filter fp` |
 | [GNU Emacs](https://www.gnu.org/software/emacs/) | `C-u M-¦ fp` |
 | [godit](https://github.com/nsf/godit) | `C-x ! fp` |
@@ -99,7 +99,6 @@ editors.  Select some text and run the indicated command (`C`=Ctrl, `M`=Alt):
 | [mle](https://github.com/adsr/mle) | `M-e fp` |
 | [ne](https://github.com/vigna/ne/) | `M-t fp` |
 | [NEdit](https://sourceforge.net/projects/nedit/) | `M-r fp` |
-| [sam](https://github.com/japanoise/sam) | `¦fp` |
 | [Textadept](https://orbitalquark.github.io/textadept/) | `C-¦ fp` |
 | [Vim](https://www.vim.org/) | `:'<,'>!fp` |
 | [vis](https://github.com/martanne/vis) | `:¦fp` |
